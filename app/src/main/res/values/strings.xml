@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Stillframe</string>
+    <string name="send_photos">Send photos</string>
+    <string name="selected_photo_count">%1$d selected</string>
+    <string name="scan_frame_qr">Scan QR code</string>
+    <string name="scan_frame_hint">Point the camera at the QR code on your frame.</string>
+    <string name="scan_frame_invalid">Open Add friend on your Frameo frame and scan that QR code.</string>
+    <string name="scan_frame_permission">Allow camera access to scan, or enter the friend code manually.</string>
+    <string name="scan_frame_camera_unavailable">Camera unavailable. You can enter the friend code manually.</string>
+</resources>

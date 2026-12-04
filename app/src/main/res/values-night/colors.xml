@@ -1,0 +1,12 @@
+<resources>
+    <color name="background">#111318</color>
+    <color name="surface">#1C2028</color>
+    <color name="ink">#EDF1F8</color>
+    <color name="muted">#BEC8D6</color>
+    <color name="line">#4A5565</color>
+    <color name="primary">#ADC8FA</color>
+    <color name="on_primary">#102E54</color>
+    <color name="tonal">#243D61</color>
+    <color name="on_tonal">#D8E7FF</color>
+    <color name="error">#FFB6AB</color>
+</resources>

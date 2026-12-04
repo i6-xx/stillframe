@@ -1,0 +1,12 @@
+Stillframe uses ZXing and ZXing Android Embedded for QR scanning.
+
+ZXing
+Copyright (C) ZXing authors
+https://github.com/zxing/zxing
+
+ZXing Android Embedded
+Copyright (C) 2012-2022 ZXing authors, Journey Mobile
+https://github.com/journeyapps/zxing-android-embedded
+
+Both projects are distributed under the Apache License, Version 2.0.
+See ZXing-LICENSE.txt for the license text.

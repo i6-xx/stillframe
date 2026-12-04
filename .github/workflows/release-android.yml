@@ -1,0 +1,98 @@
+name: Publish Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag of the draft release with a signed APK
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  GH_REPO: ${{ github.repository }}
+  RELEASE_TAG: ${{ inputs.tag }}
+
+concurrency:
+  group: android-release-${{ inputs.tag }}
+
+jobs:
+  verify:
+    name: Verify Android release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check version tag format
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Use a version tag such as v1.6.1."
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Check CI for the tagged commit
+        run: |
+          commit=$(git rev-parse HEAD)
+          run=$(gh run list --workflow ci.yml --commit "$commit" --event push --status success \
+            --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run" ]]; then
+            echo "Run CI by pushing this commit to main and wait for it to pass."
+            exit 1
+          fi
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Verify draft release assets
+        run: |
+          if [[ $(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft') != true ]]; then
+            echo "Create a draft release for $RELEASE_TAG first."
+            exit 1
+          fi
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          name="Stillframe-${RELEASE_TAG#v}.apk"
+          mkdir -p "$RUNNER_TEMP/android-release"
+          gh release download "$RELEASE_TAG" --pattern "$name" --pattern "$name.sha256" \
+            --dir "$RUNNER_TEMP/android-release"
+          expected_signer=$(tr -d '\r\n' < .github/android-signing-cert.sha256)
+          version_code=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+)[[:space:]]*$/\1/p' app/build.gradle)
+          test -n "$version_code"
+          cd "$RUNNER_TEMP/android-release"
+          [[ $(sha256sum -- "$name") == "$(tr -d '\r' < "$name.sha256")" ]]
+          signer=$("$sdk/apksigner" verify --print-certs "$name" \
+            | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+          if [[ "$signer" != "$expected_signer" ]]; then
+            echo "The APK was signed with a different key from previous Stillframe builds."
+            exit 1
+          fi
+          "$sdk/zipalign" -c -P 16 4 "$name"
+          package=$("$sdk/aapt2" dump badging "$name" | sed -n '1p')
+          if [[ "$package" != "package: name='app.stillframe.android' versionCode='$version_code' versionName='${RELEASE_TAG#v}'"* ]]; then
+            echo "The APK package or version does not match $RELEASE_TAG."
+            exit 1
+          fi
+
+  publish:
+    name: Publish Android release
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publish the verified release
+        run: gh release edit "$RELEASE_TAG" --draft=false --latest
