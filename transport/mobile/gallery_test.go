@@ -38,7 +38,7 @@ func TestGalleryUsesFramePermissionsAndPreservesOriginal(t *testing.T) {
 	original := frameotest.WebP(1600, 1200, 20000)
 	preview := frameotest.WebP(400, 300, 3000)
 	frame.Library = []*pb.MediaMetaData{
-		{MediaId: hiddenID, CaptureDate: 100},
+		{MediaId: hiddenID, CaptureDate: 100, ReceiveDate: 400},
 		{MediaId: -99, ReceiveDate: 300, Type: pb.MediaMetaData_Type_MEDIAMETADATA_TYPE_VIDEO},
 		{MediaId: photoID, ReceiveDate: 200, IsVisible: true},
 	}
@@ -90,8 +90,15 @@ func TestGalleryUsesFramePermissionsAndPreservesOriginal(t *testing.T) {
 	if err := conn.RequestPhotoAccess(false); err != nil {
 		t.Fatal(err)
 	}
-	if listing := list(); !listing.CanView || listing.CanManage || len(listing.Photos) != 2 || listing.Photos[0].ID != photoID {
+	listing := list()
+	if !listing.CanView || listing.CanManage || len(listing.Photos) != 2 || listing.Photos[0].ID != photoID {
 		t.Fatalf("expected a sorted photos-only listing with view access: %+v", listing)
+	}
+	if got := listing.Photos[0]; got.Date != 200 || got.PhotoDate != 0 || got.UploadDate != 200 {
+		t.Fatalf("missing capture date should keep the legacy date fallback: %+v", got)
+	}
+	if got := listing.Photos[1]; got.ID != hiddenID || got.Date != 100 || got.PhotoDate != 100 || got.UploadDate != 400 {
+		t.Fatalf("capture and upload dates should stay distinct: %+v", got)
 	}
 	for _, variant := range []struct {
 		preview bool

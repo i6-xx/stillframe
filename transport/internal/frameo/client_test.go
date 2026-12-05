@@ -276,6 +276,12 @@ func TestSendPhotoDefaultsCaptureDateToFileTime(t *testing.T) {
 	if got := frame.Photos()[0].Media.GetCaptureDate(); got != when.UnixMilli() {
 		t.Errorf("capture date = %d, want the file's own time %d", got, when.UnixMilli())
 	}
+	if _, err := c.SendPhoto(testCtx(t), frameo.Photo{Path: path, SkipFileTime: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := frame.Photos()[1].Media.GetCaptureDate(); got != 0 {
+		t.Errorf("capture date = %d, want zero when file time is skipped", got)
+	}
 }
 
 func TestSendPhotoReportsFrameError(t *testing.T) {

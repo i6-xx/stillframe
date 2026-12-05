@@ -258,9 +258,23 @@ func (r relay) connect(path, name string) (*Connection, error) {
 
 // Send waits for the frame to acknowledge the JPEG before returning successfully.
 func (c *Connection) Send(path, caption string, fit bool) error {
+	return c.sendPhoto(frameo.Photo{Path: path, Extension: "jpg", Caption: caption, Fit: fit})
+}
+
+// SendWithCaptureDate sends a known capture time in epoch milliseconds. A zero
+// date leaves capture time unset, including for a JPEG written to a new file.
+func (c *Connection) SendWithCaptureDate(path, caption string, fit bool, captureDate int64) error {
+	photo := frameo.Photo{Path: path, Extension: "jpg", Caption: caption, Fit: fit, SkipFileTime: true}
+	if captureDate > 0 {
+		photo.Taken = time.UnixMilli(captureDate)
+	}
+	return c.sendPhoto(photo)
+}
+
+func (c *Connection) sendPhoto(photo frameo.Photo) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	_, err := c.client.SendPhoto(ctx, frameo.Photo{Path: path, Extension: "jpg", Caption: caption, Fit: fit})
+	_, err := c.client.SendPhoto(ctx, photo)
 	if err != nil {
 		return errors.New("The frame did not confirm this photo. Check the frame before sending it again.")
 	}

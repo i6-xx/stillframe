@@ -7,8 +7,9 @@
   <meta name="theme-color" content="#172d25">
   <title>Stillframe</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=2">
-  <script src="app.js?v=2" defer></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="vendor/exif-reader-4.57.0.js" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to content</a>
@@ -25,90 +26,65 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18m-15 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
   </svg>
-  <aside class="sidebar">
-    <a class="brand" href="#send"><img src="mark.svg" alt="" width="36" height="36"> <span>Stillframe</span></a>
-    <nav class="navigation" aria-label="Main navigation">
-      <a href="#send" data-view="send" aria-current="page"><svg aria-hidden="true"><use href="#i-send"/></svg>Send</a>
-      <a href="#gallery" data-view="gallery"><svg aria-hidden="true"><use href="#i-image"/></svg>Gallery</a>
-      <a href="#frames" data-view="frames"><svg aria-hidden="true"><use href="#i-frame"/></svg>Frames</a>
-    </nav>
-    <button class="button rail-button" type="button" data-pair><svg aria-hidden="true"><use href="#i-plus"/></svg>Pair a frame</button>
-  </aside>
+  <header class="app-header">
+    <div class="app-bar">
+      <div class="brand"><img src="mark.svg" alt="" width="36" height="36">Stillframe</div>
+      <button class="button frame-trigger" id="choose-frame" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-frame"/></svg><span id="current-frame">Pair a frame</span><svg aria-hidden="true" class="chevron"><use href="#i-chevron"/></svg></button>
+      <button class="icon-button gallery-trigger" id="back-to-gallery" type="button" aria-label="Back to gallery" title="Back to gallery" hidden><svg aria-hidden="true"><use href="#i-image"/></svg></button>
+    </div>
+  </header>
 
-  <div class="shell">
-    <main class="content" id="workspace" tabindex="-1">
-      <section id="send" aria-labelledby="send-title">
-        <header class="page-heading"><h1 id="send-title" tabindex="-1">Send photos</h1><p>Choose a frame and the photos you’d like it to show.</p></header>
-        <div class="workspace-grid">
-          <div class="send-context">
-            <section class="card destination" aria-labelledby="destination-title">
-              <div class="destination-heading">
-                <span class="state-icon"><svg aria-hidden="true"><use href="#i-frame"/></svg></span>
-                <div><h2 id="destination-title">Send to</h2><p id="destination-copy">Add a Frameo frame with its friend code.</p></div>
-              </div>
-              <button class="button secondary destination-pair" id="destination-pair" type="button" data-pair><svg aria-hidden="true"><use href="#i-link"/></svg>Pair a frame</button>
-              <div class="select-wrap" id="destination-select" hidden>
-                <select id="send-frame" aria-labelledby="destination-title"></select>
-              </div>
-            </section>
+  <main class="workspace" id="workspace" tabindex="-1">
+    <input type="file" id="files" accept="image/*" multiple hidden>
+    <section id="gallery" aria-labelledby="gallery-title">
+      <header class="screen-heading">
+        <h1 id="gallery-title" tabindex="-1">Frame gallery</h1>
+        <button class="icon-button" id="refresh-gallery" type="button" aria-label="Refresh gallery" title="Refresh gallery" hidden><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+      </header>
+      <div class="notice" id="gallery-status" role="status" hidden></div>
+      <div class="card empty-view" id="gallery-empty" aria-live="polite">
+        <span class="state-icon"><svg aria-hidden="true"><use href="#i-image"/></svg></span><h2>Loading frames…</h2>
+      </div>
+      <div class="gallery-sorting" id="gallery-sorting" hidden>
+        <div class="sort-field"><label for="gallery-sort">Sort by</label><div class="sort-select"><select id="gallery-sort"><option value="photoDate">Photo date</option><option value="uploadDate">Upload date</option></select></div></div>
+        <div class="sort-field"><label for="gallery-order">Order</label><div class="sort-select"><select id="gallery-order"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></div></div>
+      </div>
+      <div class="gallery-grid" id="gallery-photos" hidden></div>
+      <button class="button secondary load-more" id="load-more" type="button" hidden>Load more photos</button>
+    </section>
 
-            <figure class="card frame-preview">
-              <div class="frame-stage">
-                <div class="photo-frame" id="frame-preview-mat"><img id="frame-preview-image" src="alpine-lake.jpg" alt="Alpine lake in an example photo frame" width="1000" height="750"></div>
-              </div>
-              <figcaption id="frame-preview-label">Example frame preview</figcaption>
-            </figure>
-          </div>
-
-          <div class="compose">
-            <section class="card upload-card" aria-labelledby="photos-title">
-              <div class="card-heading"><h2 id="photos-title">Photos</h2><span class="count" id="photo-count">0 of 30</span></div>
-              <input type="file" id="files" accept="image/*" multiple hidden>
-              <div class="drop-zone" id="drop-zone">
-                <div id="empty-upload" class="empty-upload">
-                  <span class="upload-icon"><svg aria-hidden="true"><use href="#i-upload"/></svg></span>
-                  <div class="upload-prompt"><strong class="drag-hint">Drop photos here</strong><p class="drag-hint">or select them from your device.</p><p class="touch-hint">Select photos from your device.</p></div>
-                  <button class="button primary" id="choose-files" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Choose photos</button>
-                </div>
-                <div class="selected-upload" id="selected-upload" hidden>
-                  <div class="selected-grid" id="selected-photos"></div>
-                  <button class="button secondary" id="add-files" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add photos</button>
-                </div>
-              </div>
-            </section>
-
-            <section class="card details-card" aria-labelledby="details-title">
-              <div class="card-heading"><h2 id="details-title">Photo settings</h2></div>
-              <div class="field-heading"><label class="field-label" for="caption">Caption <span>Optional</span></label><span id="caption-count" class="caption-count" aria-hidden="true">0 / 200</span></div>
-              <textarea id="caption" rows="2" maxlength="200" placeholder="Add a note to this batch…"></textarea>
-              <label class="fit-setting"><span class="fit-icon"><svg aria-hidden="true"><use href="#i-fit"/></svg></span><span class="fit-copy"><strong id="fit-label">Fit whole photo</strong><span id="fit-description">Show the full image without cropping.</span></span><input class="switch" type="checkbox" role="switch" id="fit" aria-labelledby="fit-label" aria-describedby="fit-description" checked></label>
-            </section>
-          </div>
-        </div>
-
-        <div class="send-footer">
-          <div class="send-summary"><p id="send-summary" aria-live="polite">No photos selected</p><p id="send-status" role="status" hidden></p></div>
-          <button class="button primary" id="send-photos" type="button" disabled><svg aria-hidden="true"><use href="#i-send"/></svg><span>Send photos</span></button>
-        </div>
+    <section id="draft" aria-labelledby="draft-title" hidden>
+      <header class="screen-heading"><h1 id="draft-title" tabindex="-1">Send photos</h1><button class="button quiet-danger" id="remove-photo" type="button"><svg aria-hidden="true"><use href="#i-trash"/></svg>Remove</button></header>
+      <button class="draft-preview" type="button" id="draft-preview" aria-label="Open photo preview"><img id="draft-image" alt=""></button>
+      <div class="draft-toolbar">
+        <div class="photo-strip" id="selected-photos" role="group" aria-label="Selected photos"></div>
+        <button class="button secondary" id="add-files" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add photos</button>
+      </div>
+      <section class="card details-card" aria-label="Photo settings">
+        <div class="field-heading"><label class="field-label" for="caption"><span id="caption-label">Caption</span><span class="field-optional">Optional</span></label><span id="caption-count" class="caption-count" aria-hidden="true">0 / 200</span></div>
+        <textarea id="caption" rows="2" maxlength="200" placeholder="Add a note…"></textarea>
+        <label class="fit-setting"><span class="fit-icon"><svg aria-hidden="true"><use href="#i-fit"/></svg></span><span class="fit-copy"><strong id="fit-label">Fit whole photo on frame</strong></span><input class="switch" type="checkbox" role="switch" id="fit" aria-labelledby="fit-label" checked></label>
       </section>
+    </section>
+  </main>
 
-      <section id="gallery" aria-labelledby="gallery-title" hidden>
-        <header class="page-heading"><h1 id="gallery-title" tabindex="-1">Frame gallery</h1><p>Open a photo to preview it, download the original, or manage it on the frame.</p></header>
-        <div class="card view-bar" id="gallery-controls" hidden><label class="field-label" for="gallery-frame">Frame</label><div class="select-wrap"><select id="gallery-frame" disabled><option value="">No paired frames</option></select></div><button class="button secondary" id="refresh-gallery" type="button" disabled><svg aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button></div>
-        <div class="notice" id="gallery-status" role="status" hidden></div>
-        <div class="card empty-view" id="gallery-empty"></div>
-        <div class="gallery-grid" id="gallery-photos" hidden></div>
-        <button class="button secondary load-more" id="load-more" type="button" hidden>Load more photos</button>
-      </section>
+  <footer class="actions">
+    <div class="actions-inner">
+      <div class="send-summary"><p id="send-summary" aria-live="polite" hidden></p><p id="send-status" role="status" hidden></p></div>
+      <button class="button primary" id="choose-files" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>Add photos</span></button>
+      <button class="button primary" id="send-photos" type="button" hidden><svg aria-hidden="true"><use href="#i-send"/></svg><span>Send photos</span></button>
+    </div>
+  </footer>
 
-      <section id="frames" aria-labelledby="frames-title" hidden>
-        <header class="page-heading"><h1 id="frames-title" tabindex="-1">Paired frames</h1><p>Manage the frames available to everyone using this Stillframe.</p></header>
-        <div class="card" id="frames-list"></div>
-      </section>
-    </main>
-  </div>
+  <dialog id="frames-dialog" aria-labelledby="frames-title">
+    <div class="dialog-heading"><h2 id="frames-title">Frames</h2><button type="button" class="icon-button" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p>Choose a frame or manage your pairings.</p>
+    <div id="frames-list"></div>
+    <div class="dialog-actions"><button class="button primary" type="button" data-pair><svg aria-hidden="true"><use href="#i-plus"/></svg>Pair a frame</button></div>
+  </dialog>
 
   <dialog id="pair-dialog" aria-labelledby="pair-title">
     <form id="pair-form">
@@ -124,7 +100,7 @@
 
   <dialog id="photo-dialog" class="photo-dialog" aria-labelledby="photo-title">
     <div class="dialog-heading"><h2 id="photo-title">Photo preview</h2><button type="button" class="icon-button" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <div class="photo-stage"><img id="photo-preview" alt=""></div>
+    <div class="photo-stage"><img id="photo-preview" alt=""><span class="photo-date-badge" id="photo-date-notice" hidden></span></div>
     <p id="photo-status" class="inline-status" role="status" hidden></p>
     <div class="dialog-actions" id="photo-actions" hidden>
       <button class="button destructive-outline" type="button" id="delete-photo"><svg aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>

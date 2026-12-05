@@ -13,6 +13,8 @@ go run -buildvcs=false ./cmd/stillframe-web
 
 Open [Stillframe Web](http://127.0.0.1:8787) in your browser. Pair a frame using its **Add friend** code, then choose or drop up to 30 photos, add an optional caption, and send. The browser converts supported images to JPEG with a maximum long edge of 2560 pixels. In **Frame gallery**, request photo access to view and download originals. Request management access to display or delete photos. The frame owner approves these requests on the frame.
 
+Stillframe Web reads the original EXIF capture date in the browser before converting a photo. It uses [ExifReader 4.57.0](https://registry.npmjs.org/exifreader/-/exifreader-4.57.0.tgz) under the [Mozilla Public License 2.0](transport/cmd/stillframe-web/site/vendor/exif-reader.LICENSE).
+
 The server must be running while you use the browser and needs internet access to reach Frameo’s relay. Pairings are saved separately from the mobile app in `Stillframe Web/frames.json` under your user configuration directory (on Windows, `%AppData%`). Use `-port` to change the local port or `-config` to choose a different pairing file.
 
 To open Stillframe from a phone on the same trusted Wi-Fi, start the server with `-lan-ip` set to the server’s private IPv4 address and open `http://<that-address>:8787`. Set `STILLFRAME_WEB_PASSWORD` to a unique password of at least 20 characters and sign in as `stillframe`, or pass `-lan-no-password` to allow anyone on the permitted LAN to use the app. Wi-Fi access uses HTTP.
