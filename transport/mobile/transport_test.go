@@ -22,7 +22,7 @@ func TestPairAndSendWithSavedIdentity(t *testing.T) {
 	}
 	t.Cleanup(func() { grid.Close() })
 	frame := frameotest.New()
-	frame.Info.Name = " Living room\n "
+	frame.Info.Name = " Test frame\n "
 	frame.AsksWhoIsCalling = true
 	const code = "8736431965"
 	_, err = grid.AddPairing(code[:len(code)-3], sdgtest.PairingDevice(code, func(err error) {
@@ -41,25 +41,25 @@ func TestPairAndSendWithSavedIdentity(t *testing.T) {
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "frameo", "config.json")
 	paired, err := backend.pairWithNames(cfg, code, "", "")
-	if err != nil || paired != "Living room" {
+	if err != nil || paired != "Test frame" {
 		t.Fatalf("automatic frame name = %q, %v", paired, err)
 	}
-	if names, err := Frames(cfg); err != nil || names != `["Living room"]` {
+	if names, err := Frames(cfg); err != nil || names != `["Test frame"]` {
 		t.Fatalf("paired frames = %q, %v", names, err)
 	}
 	saved, err := config.Load(cfg)
 	if err != nil || saved.ClientName != "Stillframe" {
 		t.Fatalf("did not save default sender name: %v", err)
 	}
-	if err := UpdateNames(cfg, "Living room", "Hallway", "Alex"); err != nil {
+	if err := UpdateNames(cfg, "Test frame", "Renamed frame", "Test sender"); err != nil {
 		t.Fatal(err)
 	}
 	saved, err = config.Load(cfg)
-	if err != nil || saved.DefaultFrame != "Hallway" || saved.ClientName != "Alex" {
+	if err != nil || saved.DefaultFrame != "Renamed frame" || saved.ClientName != "Test sender" {
 		t.Fatalf("did not save renamed default frame and sender: %v", err)
 	}
 
-	conn, err := backend.connect(cfg, "Hallway")
+	conn, err := backend.connect(cfg, "Renamed frame")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,10 +83,10 @@ func TestPairAndSendWithSavedIdentity(t *testing.T) {
 	if media := photos[0].Media; media.GetCaption() != "First snow" || media.GetScaleType() != pb.Media_FIT_INSIDE {
 		t.Fatalf("unexpected caption or scale: %v", media)
 	}
-	if names := frame.ClientNames(); len(names) == 0 || names[len(names)-1] != "Alex" {
+	if names := frame.ClientNames(); len(names) == 0 || names[len(names)-1] != "Test sender" {
 		t.Fatalf("sender names = %q", names)
 	}
-	if err := Forget(cfg, "Hallway"); err != nil {
+	if err := Forget(cfg, "Renamed frame"); err != nil {
 		t.Fatal(err)
 	}
 	if names, err := Frames(cfg); err != nil || names != "[]" {

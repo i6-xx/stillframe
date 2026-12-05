@@ -4,11 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Version tag of the draft release with a signed APK
+        description: Version tag for a commit that passed CI on main
         required: true
         type: string
 
 permissions: {}
+
+defaults:
+  run:
+    shell: bash
 
 env:
   GH_REPO: ${{ github.repository }}
@@ -18,8 +22,9 @@ concurrency:
   group: android-release-${{ inputs.tag }}
 
 jobs:
-  verify:
-    name: Verify Android release
+  sign:
+    name: Sign and verify CI build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -27,6 +32,8 @@ jobs:
       contents: read
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      commit: ${{ steps.ci.outputs.commit }}
     steps:
       - name: Check version tag format
         run: |
@@ -39,14 +46,17 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
       - name: Check CI for the tagged commit
+        id: ci
         run: |
           commit=$(git rev-parse HEAD)
-          run=$(gh run list --workflow ci.yml --commit "$commit" --event push --status success \
+          run=$(gh run list --workflow ci.yml --branch main --commit "$commit" --event push --status success \
             --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [[ -z "$run" ]]; then
             echo "Run CI by pushing this commit to main and wait for it to pass."
             exit 1
           fi
+          gh run download "$run" --name android-apk --dir "$RUNNER_TEMP/ci-apk"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -55,22 +65,29 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: 'build-tools;35.0.0'
-      - name: Verify draft release assets
+      - name: Sign APK
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.STILLFRAME_ANDROID_KEYSTORE }}
         run: |
-          if [[ $(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft') != true ]]; then
-            echo "Create a draft release for $RELEASE_TAG first."
-            exit 1
-          fi
+          : "${ANDROID_KEYSTORE:?Configure the Stillframe signing keystore secret}"
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/stillframe-keystore.XXXXXXXX")
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$keystore"
+          unset ANDROID_KEYSTORE
+          output="$RUNNER_TEMP/android-release"
+          mkdir -p "$output"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$keystore" \
+            --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+            --out "$output/Stillframe-${RELEASE_TAG#v}.apk" "$RUNNER_TEMP/ci-apk/app-debug.apk"
+      - name: Verify APK and generate checksum
+        run: |
           sdk="$ANDROID_HOME/build-tools/35.0.0"
           name="Stillframe-${RELEASE_TAG#v}.apk"
-          mkdir -p "$RUNNER_TEMP/android-release"
-          gh release download "$RELEASE_TAG" --pattern "$name" --pattern "$name.sha256" \
-            --dir "$RUNNER_TEMP/android-release"
           expected_signer=$(tr -d '\r\n' < .github/android-signing-cert.sha256)
           version_code=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+)[[:space:]]*$/\1/p' app/build.gradle)
           test -n "$version_code"
           cd "$RUNNER_TEMP/android-release"
-          [[ $(sha256sum -- "$name") == "$(tr -d '\r' < "$name.sha256")" ]]
           signer=$("$sdk/apksigner" verify --print-certs "$name" \
             | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
           if [[ "$signer" != "$expected_signer" ]]; then
@@ -78,21 +95,53 @@ jobs:
             exit 1
           fi
           "$sdk/zipalign" -c -P 16 4 "$name"
+          unzip -p "$name" 'lib/*/libgojni.so' > "$RUNNER_TEMP/libgojni-native"
+          if LC_ALL=C grep -aEiq '(/home/|/(mnt/[a-z]/)?users/|[a-z]:[\\/]+users[\\/]+)[a-z0-9._-]+' "$RUNNER_TEMP/libgojni-native"; then
+            echo "The APK contains a home directory path. Rebuild from a neutral checkout path."
+            exit 1
+          fi
           package=$("$sdk/aapt2" dump badging "$name" | sed -n '1p')
           if [[ "$package" != "package: name='app.stillframe.android' versionCode='$version_code' versionName='${RELEASE_TAG#v}'"* ]]; then
             echo "The APK package or version does not match $RELEASE_TAG."
             exit 1
           fi
+          sha256sum -- "$name" > "$name.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-android-release
+          path: ${{ runner.temp }}/android-release/
+          if-no-files-found: error
+          overwrite: true
 
   publish:
     name: Publish Android release
-    needs: verify
+    needs: sign
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-android-release
+          path: ${{ runner.temp }}/android-release
       - name: Publish the verified release
-        run: gh release edit "$RELEASE_TAG" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_COMMIT: ${{ needs.sign.outputs.commit }}
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)" = "$VERIFIED_COMMIT"
+          name="Stillframe-${RELEASE_TAG#v}.apk"
+          cd "$RUNNER_TEMP/android-release"
+          sha256sum --check --strict "$name.sha256"
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" != true ]]; then
+              echo "$RELEASE_TAG is already published."
+              exit 1
+            fi
+          else
+            gh release create "$RELEASE_TAG" --draft --verify-tag --generate-notes \
+              --title "Stillframe ${RELEASE_TAG#v}"
+          fi
+          gh release upload "$RELEASE_TAG" --clobber "$name" "$name.sha256"
+          gh release edit "$RELEASE_TAG" --draft=false --latest

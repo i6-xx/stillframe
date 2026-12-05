@@ -514,6 +514,10 @@ public final class MainActivity extends Activity {
     private void receiveShare(Intent intent) {
         String action = intent.getAction();
         if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        if (Intent.ACTION_SEND.equals(action) && "text/plain".equals(Intent.normalizeMimeType(intent.getType()))) {
+            receiveInvitation(intent);
+            return;
+        }
         if (sender.busy) {
             Toast.makeText(this, "Wait for the current transfer, then share those photos again.", Toast.LENGTH_LONG).show();
             return;
@@ -529,6 +533,22 @@ public final class MainActivity extends Activity {
             }
         }
         queuePhotos(photos);
+    }
+
+    private void receiveInvitation(Intent intent) {
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        ClipData clip = intent.getClipData();
+        if (text == null && clip != null && clip.getItemCount() == 1) {
+            text = clip.getItemAt(0).getText();
+        }
+        String code = FrameoInvite.readFriendCode(text);
+        if (code == null) {
+            Toast.makeText(this, R.string.import_frameo_invalid, Toast.LENGTH_LONG).show();
+        } else if (sender.busy || gallery.hasPendingAction()) {
+            Toast.makeText(this, R.string.import_frameo_busy, Toast.LENGTH_LONG).show();
+        } else {
+            frames.acceptCode(code);
+        }
     }
 
     private void queuePhotos(List<Uri> photos) {

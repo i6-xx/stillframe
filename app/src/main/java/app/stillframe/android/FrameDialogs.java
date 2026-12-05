@@ -19,9 +19,11 @@ final class FrameDialogs {
     private final StillframeUi ui;
     private final Sender sender;
     private AlertDialog pairing;
+    private AlertDialog importing;
     private EditText friendCode;
     private EditText frameName;
     private EditText authorName;
+    private EditText invitation;
 
     FrameDialogs(Activity activity, StillframeUi ui, Sender sender) {
         this.activity = activity;
@@ -91,6 +93,7 @@ final class FrameDialogs {
         Bundle draft = saved.getBundle("pairingDraft");
         if (draft != null) {
             showPairing(draft.getString("code"), draft.getString("frameName"), draft.getString("authorName"));
+            if (draft.containsKey("invitation")) showImport(draft.getString("invitation"));
         }
     }
 
@@ -100,10 +103,14 @@ final class FrameDialogs {
         draft.putString("code", friendCode.getText().toString());
         draft.putString("frameName", frameName.getText().toString());
         draft.putString("authorName", authorName.getText().toString());
+        if (importing != null && importing.isShowing()) {
+            draft.putString("invitation", invitation.getText().toString());
+        }
         out.putBundle("pairingDraft", draft);
     }
 
     void dismissPairing() {
+        if (importing != null) importing.dismiss();
         if (pairing != null) pairing.dismiss();
     }
 
@@ -112,12 +119,47 @@ final class FrameDialogs {
         if (result == Activity.RESULT_OK && data != null && pairing != null) {
             String code = data.getStringExtra(FrameQrScannerActivity.FRIEND_CODE);
             if (FrameoQr.isFriendCode(code)) {
-                friendCode.setError(null);
-                friendCode.setText(code);
-                frameName.requestFocus();
+                acceptCode(code);
             }
         }
         return true;
+    }
+
+    void acceptCode(String code) {
+        if (importing != null) importing.dismiss();
+        if (pairing == null) {
+            showPairing(code, "", sender.senderName());
+        } else {
+            friendCode.setError(null);
+            friendCode.setText(code);
+            frameName.requestFocus();
+        }
+    }
+
+    private void showImport(String draft) {
+        if (importing != null) return;
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(12));
+        scroll.addView(form);
+        ui.add(form, ui.label(activity.getString(R.string.import_frameo_instructions), 16, R.color.muted), 0);
+        invitation = input(activity, ui, activity.getString(R.string.import_frameo_hint), draft, FrameoInvite.MAX_LENGTH);
+        invitation.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        invitation.setMaxLines(5);
+        ui.add(form, invitation, 12);
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(R.string.import_frameo)
+                .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton(R.string.use_invitation, null).create();
+        importing = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (importing == dialog) importing = null;
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String code = FrameoInvite.readFriendCode(invitation.getText());
+            if (code == null) invitation.setError(activity.getString(R.string.import_frameo_invalid));
+            else acceptCode(code);
+        }));
+        dialog.show();
     }
 
     private void showPairing(String initialCode, String initialFrame, String initialAuthor) {
@@ -131,6 +173,8 @@ final class FrameDialogs {
         ui.add(form, ui.button(activity.getString(R.string.scan_frame_qr),
                 StillframeUi.Style.TONAL, () -> activity.startActivityForResult(
                 new Intent(activity, FrameQrScannerActivity.class), SCAN_FRAME)), 12);
+        ui.add(form, ui.button(activity.getString(R.string.import_frameo),
+                StillframeUi.Style.OUTLINE, () -> showImport("")), 6);
 
         friendCode = field(form, "Friend code", initialCode, InputType.TYPE_CLASS_PHONE, 40);
         frameName = field(form, "Frame name (optional)", initialFrame,

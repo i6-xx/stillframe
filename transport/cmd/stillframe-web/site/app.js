@@ -1,7 +1,7 @@
 'use strict';
 
 const byId = (id) => document.getElementById(id);
-const viewNames = { send: 'Send photos', gallery: 'Frame gallery', frames: 'My frames' };
+const viewNames = { send: 'Send photos', gallery: 'Frame gallery', frames: 'Paired frames' };
 const maxPhotos = 30;
 const pageSize = 20;
 const state = {
@@ -95,10 +95,10 @@ function updateFrames() {
     select.disabled = !state.frame || state.sending || state.galleryBusy;
   }
   const paired = Boolean(state.frame);
-  byId('destination-copy').textContent = paired
-    ? 'Choose a paired frame for this batch.' : 'Pair a frame to choose where your photos go.';
+  byId('destination-copy').hidden = paired;
   byId('destination-pair').hidden = paired;
   byId('destination-select').hidden = !paired;
+  byId('gallery-controls').hidden = !paired;
   byId('refresh-gallery').disabled = !paired || state.galleryBusy || state.sending;
 
   const list = byId('frames-list');
@@ -112,10 +112,21 @@ function updateFrames() {
     const row = element('div', 'frame-row');
     const marker = element('span', 'state-icon');
     marker.append(icon('frame'));
-    const choose = button(frame === state.frame ? 'Selected' : 'Select frame', () => setFrame(frame), 'secondary', frame === state.frame ? 'check' : undefined);
-    choose.disabled = frame === state.frame || state.sending;
-    const forget = button('Forget', () => forgetFrame(frame), 'secondary');
+    const selected = frame === state.frame;
+    const choose = selected ? element('span', 'frame-state') : button('Select frame', () => {
+      setFrame(frame);
+      list.querySelector('.frame-state')?.focus();
+    });
+    if (selected) {
+      choose.append(icon('check'), 'Selected');
+      choose.tabIndex = -1;
+    } else {
+      choose.disabled = state.sending;
+      choose.setAttribute('aria-label', `Select ${frame}`);
+    }
+    const forget = button('Forget', () => forgetFrame(frame), 'destructive-outline');
     forget.disabled = state.sending;
+    forget.setAttribute('aria-label', `Forget ${frame}`);
     row.append(marker, element('h2', '', frame), choose, forget);
     return row;
   }));
@@ -164,7 +175,7 @@ byId('pair-form').addEventListener('submit', async (event) => {
     await refreshFrames(name);
     byId('pair-dialog').close();
     form.reset();
-    status('send-status', state.photos.length ? `Ready to send to ${name}.` : `${name} is paired. Choose photos to start.`);
+    status('send-status', `${name} is paired.`);
   } catch (error) {
     status('pair-status', error.message, true);
   } finally {
@@ -200,7 +211,9 @@ async function forgetFrame(frame) {
 function updateSendControls() {
   const count = state.photos.length;
   const busy = state.sending || state.selecting;
-  byId('photo-count').textContent = `${count} / ${maxPhotos}`;
+  const quantity = `${count} ${count === 1 ? 'photo' : 'photos'}`;
+  byId('photo-count').textContent = `${count} of ${maxPhotos}`;
+  byId('send-summary').textContent = count ? `${quantity}${state.frame ? ` to ${state.frame}` : ' selected'}` : 'No photos selected';
   byId('empty-upload').hidden = count !== 0;
   byId('selected-upload').hidden = count === 0;
   byId('choose-files').disabled = busy;
@@ -209,8 +222,10 @@ function updateSendControls() {
   byId('fit').disabled = state.sending;
   byId('send-frame').disabled = !state.frame || state.sending;
   byId('send-photos').disabled = busy || !count;
-  byId('send-photos').querySelector('span').textContent = state.sending
+  const send = byId('send-photos');
+  send.querySelector('span').textContent = state.sending
     ? 'Sending…' : !count ? 'Send photos' : !state.frame ? 'Pair a frame' : count === 1 ? 'Send photo' : `Send ${count} photos`;
+  send.querySelector('use').setAttribute('href', count && !state.frame ? '#i-link' : '#i-send');
   document.querySelectorAll('[data-pair]').forEach((control) => { control.disabled = state.sending; });
   byId('selected-photos').querySelectorAll('.remove-photo').forEach((control) => { control.disabled = busy; });
 }
@@ -228,13 +243,14 @@ function renderPhotos() {
     remove.addEventListener('click', () => {
       removePhoto(entry);
       renderPhotos();
-      queueMessage();
+      status('send-status');
       (grid.children[index] || grid.lastElementChild)?.querySelector('.remove-photo').focus();
       if (!grid.children.length) byId('choose-files').focus();
     });
     tile.append(preview, remove);
     return tile;
   }));
+  updateFramePreview();
   updateSendControls();
 }
 
@@ -243,10 +259,19 @@ function removePhoto(entry) {
   URL.revokeObjectURL(entry.url);
 }
 
-function queueMessage() {
-  const count = state.photos.length;
-  const text = count === 1 ? '1 photo selected.' : `${count} photos selected.`;
-  status('send-status', count ? text : 'Choose photos to start.');
+function updateFramePreview() {
+  const first = state.photos[0];
+  const image = byId('frame-preview-image');
+  const source = first?.url || 'alpine-lake.jpg';
+  if (image.getAttribute('src') !== source) image.src = source;
+  image.alt = first ? `Preview of ${first.file.name}` : 'Alpine lake in an example photo frame';
+  byId('frame-preview-mat').classList.toggle('fit-preview', Boolean(first) && byId('fit').checked);
+  byId('frame-preview-label').textContent = first ? 'First photo in a sample frame' : 'Example frame preview';
+}
+
+function updateCaptionCount() {
+  const caption = byId('caption');
+  byId('caption-count').textContent = `${caption.value.length} / ${caption.maxLength}`;
 }
 
 async function addFiles(files) {
@@ -281,7 +306,7 @@ async function addFiles(files) {
   if (skipped) notes.push(`${skipped === 1 ? 'One file' : `${skipped} files`} could not be opened as ${skipped === 1 ? 'a photo' : 'photos'}.`);
   if (limited) notes.push(`You can send up to ${maxPhotos} photos at a time.`);
   if (notes.length) status('send-status', notes.join(' '), Boolean(skipped));
-  else queueMessage();
+  else status('send-status');
 }
 
 async function prepareJPEG(entry) {
@@ -334,6 +359,7 @@ async function sendPhotos() {
       renderPhotos();
     }
     byId('caption').value = '';
+    updateCaptionCount();
     status('send-status', `${sent} ${sent === 1 ? 'photo' : 'photos'} sent to ${frame}.`);
   } catch (error) {
     status('send-status', `${sent ? `${sent} of ${batch.length} confirmed. ` : ''}${error.message}`, true);
@@ -494,9 +520,16 @@ function addGalleryPage() {
   const photos = state.gallery.photos;
   const next = photos.slice(state.shown, state.shown + pageSize);
   for (const photo of next) {
-    const node = thumbnail(photoLabel(photo), () => showPhoto(photo));
+    const label = photoLabel(photo);
+    const node = thumbnail(photo.visible ? label : `${label}, hidden on frame`, () => showPhoto(photo));
     node.dataset.photo = photo.id;
-    area.append(node);
+    const tile = element('div', 'gallery-tile');
+    const meta = element('div', 'gallery-meta');
+    meta.setAttribute('aria-hidden', 'true');
+    meta.append(element('span', '', photo.date > 0 ? new Date(photo.date).toLocaleDateString() : 'Frame photo'));
+    if (!photo.visible) meta.append(element('span', '', 'Hidden on frame'));
+    tile.append(node, meta);
+    area.append(tile);
     previewObserver.observe(node);
   }
   state.shown += next.length;
@@ -571,6 +604,7 @@ function navigate() {
   const requested = location.hash.slice(1);
   const view = Object.hasOwn(viewNames, requested) ? requested : 'send';
   if (view === state.view) return;
+  const changingView = state.view !== '';
   if (state.view === 'gallery') clearGallery();
   state.view = view;
   for (const key of Object.keys(viewNames)) byId(key).hidden = key !== view;
@@ -578,12 +612,18 @@ function navigate() {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  byId('page-label').textContent = viewNames[view];
   document.title = `${viewNames[view]} · Stillframe`;
   if (view === 'gallery') loadGallery();
+  if (changingView) byId(`${view}-title`).focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
+document.querySelector('.skip-link').addEventListener('click', (event) => {
+  event.preventDefault();
+  byId('workspace').focus();
+});
+byId('caption').addEventListener('input', updateCaptionCount);
+byId('fit').addEventListener('change', updateFramePreview);
 for (const id of ['send-frame', 'gallery-frame']) {
   byId(id).addEventListener('change', (event) => setFrame(event.currentTarget.value));
 }

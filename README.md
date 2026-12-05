@@ -20,7 +20,7 @@ To open Stillframe from a phone on the same trusted Wi-Fi, start the server with
 ## Install and send
 
 1. Install the APK on an Android 9 or later phone. The package targets ARM64 phones and x86-64 emulators.
-2. Tap **Add friend** on your Frameo frame. In Stillframe, tap **Pair a frame** and choose **Scan QR code**, or enter the displayed friend code. Tap **Pair frame** to use the suggested sender name and the frame’s own name when available. Both fields accept custom names, and **Frame settings** in the frame picker lets you edit them later.
+2. Tap **Add friend** on your Frameo frame. In Stillframe, tap **Pair a frame** and choose **Scan QR code**, or enter the displayed friend code. You can also choose **Import from Frameo** and paste an invitation or friend code from Frameo’s **Connected frames** menu. When sharing invitation text on Android, choose **Stillframe** to fill the pairing form. Tap **Pair frame** to finish. Both names are optional, and **Frame settings** in the frame picker lets you edit them later.
 3. From the frame’s gallery, tap **Add photos** or share images to Stillframe from an Android gallery. In the draft, tap a thumbnail to preview it, add a caption for the batch, or choose to fit each whole photo. Use the frame picker to choose the destination.
 4. Tap the **Send** button at the bottom of the screen. Stillframe reports success when the frame acknowledges receipt. If a transfer ends before confirmation, check the frame before retrying the remaining photos.
 
@@ -47,7 +47,7 @@ go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261117202452-47699113848a
 New-Item -ItemType Directory -Force app/libs
 Push-Location transport
 go test ./...
-gomobile bind '-target=android/arm64,android/amd64' -androidapi 28 -o ../app/libs/transport.aar ./mobile
+gomobile bind -trimpath '-target=android/arm64,android/amd64' -androidapi 28 -o ../app/libs/transport.aar ./mobile
 Pop-Location
 gradle :app:assembleDebug
 ```
@@ -56,23 +56,15 @@ The APK is built at `app/build/outputs/apk/debug/app-debug.apk`. Android Studio 
 
 ## CI and Android releases
 
-GitHub Actions runs the Go tests and builds and lints Android on pushes to `main` and pull requests.
+GitHub Actions runs the Go tests and builds and lints Android on pushes to `main` and pull requests. Successful builds on `main` save an APK for the release workflow.
 
-For an Android release, bump the Android version and push the commit to `main`. Build the APK locally with the existing Stillframe signing key. After CI passes, create a matching tag and a draft release with the APK and its SHA-256 checksum. Run **Publish Android release** with that tag to verify the build and publish the draft.
+Bump the Android version, push the commit to `main`, and wait for CI to pass. Tag that commit and run **Publish Android release** on `main`. The workflow takes the APK from the tagged commit’s CI run, signs it with the keystore stored in the `STILLFRAME_ANDROID_KEYSTORE` Actions secret, and verifies the certificate, package version, and absence of home directory paths before publishing the APK and its SHA-256 checksum.
 
 ```powershell
-$tag = 'v1.6.1' # Use the version being released.
-$name = "Stillframe-$($tag.Substring(1)).apk"
-$releaseDir = Join-Path ([IO.Path]::GetTempPath()) "stillframe-$tag"
-New-Item -ItemType Directory -Force $releaseDir | Out-Null
-$apk = Join-Path $releaseDir $name
-Copy-Item app/build/outputs/apk/debug/app-debug.apk $apk
-$hash = (Get-FileHash -Algorithm SHA256 $apk).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText("$apk.sha256", "$hash  $name`n")
+$tag = 'v1.6.2' # Use the version being released.
 git tag -a $tag -m "Stillframe $tag"
 git push origin $tag
-gh release create $tag --draft --verify-tag --generate-notes $apk "$apk.sha256"
-gh workflow run release-android.yml -f "tag=$tag"
+gh workflow run release-android.yml --ref main -f "tag=$tag"
 ```
 
 ## Transport and license

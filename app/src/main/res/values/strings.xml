@@ -1,6 +1,12 @@
 <resources>
     <string name="app_name">Stillframe</string>
     <string name="send_photos">Send photos</string>
+    <string name="import_frameo">Import from Frameo</string>
+    <string name="import_frameo_instructions">In Frameo, open Connected frames and tap the share icon beside a frame. Copy its friend code or invitation and paste it here.</string>
+    <string name="import_frameo_hint">Friend code or invitation link</string>
+    <string name="import_frameo_invalid">Paste or share a single Frameo invitation or friend code.</string>
+    <string name="import_frameo_busy">Wait for the current frame action to finish, then share the invitation again.</string>
+    <string name="use_invitation">Use invitation</string>
     <string name="selected_photo_count">%1$d selected</string>
     <string name="scan_frame_qr">Scan QR code</string>
     <string name="scan_frame_hint">Point the camera at the QR code on your frame.</string>
