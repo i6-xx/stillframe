@@ -1,52 +1,63 @@
 # Stillframe
 
-Stillframe sends and manages photos on existing Frameo frames. It pairs with a friend code and uses Frameo’s encrypted relay. Keep the Frameo software running on the frame.
+Stillframe is an unofficial Android and self-hosted web client for existing Frameo photo frames. Send photos, browse the gallery, and manage photos with the frame owner's permission. Keep the Frameo software running on the frame and connected to the internet so Stillframe can reach it through Frameo's encrypted relay.
+
+## Android
+
+Install the APK from [GitHub Releases](https://github.com/i6-xx/stillframe/releases/latest). It supports Android 9 and later on ARM64 phones and x86-64 emulators.
+
+### Pair and send
+
+1. Tap **Add friend** on your Frameo frame. In Stillframe, tap **Pair a frame**, then enter the friend code or tap **Scan QR code**.
+2. To use an invitation from the Frameo Android app, open **Connected frames**, tap the share icon beside a frame, and share the invitation with Stillframe. You can also paste the invitation or friend code into **Import from Frameo**.
+3. Tap **Pair frame**. The frame name and sender name are optional. You can edit both later under **Frame settings** in the frame picker.
+4. Tap **Add photos**, or share photos with Stillframe from another Android app. Review the draft, add a caption if you want, choose whether to fit the whole photo, and send it to the selected frame.
+
+Android sends up to 30 photos at a time. It converts each image to JPEG, caps the longest edge at 2560 pixels, and strips the original file metadata. Stillframe counts a photo as sent after the frame acknowledges it. If a photo was unconfirmed, check the frame before retrying it.
+
+### Browse and manage photos
+
+Select a frame in the frame picker, tap **Request photo access**, and approve the request on the frame. Open a photo to preview it or tap **Download** to save the original stored on the frame. Stillframe caches previews on the device and fetches the current photo list and permissions from the frame.
+
+Tap **Request management access** and approve it on the frame to display visible photos, hide or show photos in the slideshow, or delete them. To act on several photos, tap **Select** or press and hold a photo. Use **Download** to save the selected originals to a folder, or use **Hide**, **Show**, or **Delete**.
+
+Android stores pairing credentials in private app storage. Clearing app data or uninstalling Stillframe removes the local pairings. The frame owner can revoke access from the frame's friend list.
 
 ## Stillframe Web
 
-With Go 1.26 or later installed, run this from the Stillframe project directory:
+With Go 1.26 or later installed, run these commands from the repository root.
 
 ```powershell
 cd transport
 go run -buildvcs=false ./cmd/stillframe-web
 ```
 
-Open [Stillframe Web](http://127.0.0.1:8787) in your browser. Pair a frame using its **Add friend** code, then choose or drop up to 30 photos, add an optional caption, and send. The browser converts supported images to JPEG with a maximum long edge of 2560 pixels. In **Frame gallery**, request photo access to view and download originals. Request management access to display or delete photos. The frame owner approves these requests on the frame.
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787) and keep the server running. Use `-port` to change the port. Web pairings are stored in `Stillframe Web/frames.json` under your user configuration directory, such as `%AppData%` on Windows. Use `-config` to select a different file.
 
-Stillframe Web reads the original EXIF capture date in the browser before converting a photo. It uses [ExifReader 4.57.0](https://registry.npmjs.org/exifreader/-/exifreader-4.57.0.tgz) under the [Mozilla Public License 2.0](transport/cmd/stillframe-web/site/vendor/exif-reader.LICENSE).
+### Send and manage photos
 
-The server must be running while you use the browser and needs internet access to reach Frameo’s relay. Pairings are saved separately from the mobile app in `Stillframe Web/frames.json` under your user configuration directory (on Windows, `%AppData%`). Use `-port` to change the local port or `-config` to choose a different pairing file.
+1. Choose **Pair a frame**. Enter the friend code from the frame's **Add friend** screen, a frame name, and a sender name.
+2. Tap **Add photos** or drop images onto the page. Review up to 30 photos, add a shared caption, choose how the photos fit on the frame, and send.
+3. In **Frame gallery**, request photo access and get approval on the frame. You can then preview photos and download originals. With management access, you can display visible photos or delete photos from the frame.
 
-To open Stillframe from a phone on the same trusted Wi-Fi, start the server with `-lan-ip` set to the server’s private IPv4 address and open `http://<that-address>:8787`. Set `STILLFRAME_WEB_PASSWORD` to a unique password of at least 20 characters and sign in as `stillframe`, or pass `-lan-no-password` to allow anyone on the permitted LAN to use the app. Wi-Fi access uses HTTP.
+The browser converts photos to JPEG with a maximum long edge of 2560 pixels and sends the original EXIF capture date separately when available. Use **Sort by** to switch between **Photo date** and **Upload date**, and **Order** to choose the sort direction. The gallery labels missing or unverified capture dates and puts those photos last when sorting by photo date. Use **Load more photos** to continue browsing.
 
-## Install and send
+### LAN and Cloudflare Access
 
-1. Install the APK on an Android 9 or later phone. The package targets ARM64 phones and x86-64 emulators.
-2. Tap **Add friend** on your Frameo frame. In Stillframe, tap **Pair a frame** and choose **Scan QR code**, or enter the displayed friend code. You can also choose **Import from Frameo** and paste an invitation or friend code from Frameo’s **Connected frames** menu. When sharing invitation text on Android, choose **Stillframe** to fill the pairing form. Tap **Pair frame** to finish. Both names are optional, and **Frame settings** in the frame picker lets you edit them later.
-3. From the frame’s gallery, tap **Add photos** or share images to Stillframe from an Android gallery. In the draft, tap a thumbnail to preview it, add a caption for the batch, or choose to fit each whole photo. Use the frame picker to choose the destination.
-4. Tap the **Send** button at the bottom of the screen. Stillframe reports success when the frame acknowledges receipt. If a transfer ends before confirmation, check the frame before retrying the remaining photos.
+For access from another device on a trusted Wi-Fi network, start the server with `-lan-ip` set to the host computer's private IPv4 address. Set `STILLFRAME_WEB_PASSWORD` to a password of at least 20 characters, then open the host address in your browser and sign in as `stillframe`. LAN access uses HTTP. Use `-lan-no-password` only on a trusted network where everyone with access may use the app.
 
-You can select up to 30 photos at a time. The app converts images to JPEG with a maximum long edge of 2560 pixels and removes the original file metadata. The paired frame and the phone both need an internet connection. Pairing credentials are stored in private app storage and are lost when you clear app data or uninstall. The frame owner can revoke a pairing from the frame’s friend list.
+If you use a reverse proxy, set its upstream `Host` header to the Stillframe listener address, such as `127.0.0.1:8787`. When the site is served over HTTPS behind Cloudflare Access, the account menu shows your email and offers **Sign out** through Cloudflare Access.
 
-## Browse and manage frame photos
+## Build Android from source
 
-1. Select a frame in the frame picker to show its gallery. Use the refresh button to reload photos and permissions.
-2. Tap **Request photo access** and approve the request on the frame. Open a photo to preview it. **Download** saves the original stored file to the Android location you choose.
-3. Tap **Request management access** and approve management on the frame to unlock display, hide, and delete controls.
-4. Open a visible photo and tap **Display on frame** to send a display request. To permanently remove a photo, open **More photo actions**, choose **Delete photo**, and confirm.
+Use Go 1.26 or later, JDK 17, Gradle 8.10.2, Android SDK 35, and Android NDK 28.2.13676358. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`, and make sure Go's binary directory is on your `PATH`.
 
-Tap **Select** or press and hold a photo to start selecting several photos. **Download** saves the selected originals to a folder you choose. **Hide** removes the selected photos from the slideshow, and **Show** brings them back. **Delete** asks you to confirm the number of photos and the frame.
-
-Stillframe keeps a bounded cache of gallery previews on your phone. The grid and full-screen viewer reuse those previews while Gallery checks the current photo list and permissions with the frame.
-
-## Build from source
-
-Use JDK 17 or later, Gradle 8.10.2, Android SDK 35, Android NDK 28.2.13676358, and Go 1.26 or later. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`. Put `gomobile` and `gobind` on `PATH`.
+Run from the repository root.
 
 ```powershell
 go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261117202452-47699113848a
 go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261117202452-47699113848a
-New-Item -ItemType Directory -Force app/libs
+New-Item -ItemType Directory -Force app/libs | Out-Null
 Push-Location transport
 go test ./...
 gomobile bind -trimpath '-target=android/arm64,android/amd64' -androidapi 28 -o ../app/libs/transport.aar ./mobile
@@ -54,21 +65,24 @@ Pop-Location
 gradle :app:assembleDebug
 ```
 
-The APK is built at `app/build/outputs/apk/debug/app-debug.apk`. Android Studio can open this directory as a Gradle project after you generate `app/libs/transport.aar`.
+The APK is at `app/build/outputs/apk/debug/app-debug.apk`. You can also open the project in Android Studio after generating `app/libs/transport.aar`.
 
 ## CI and Android releases
 
-GitHub Actions runs the Go tests and builds and lints Android on pushes to `main` and pull requests. Successful builds on `main` save an APK for the release workflow.
+GitHub Actions runs Go tests and builds and lints Android on pushes to `main` and on pull requests. A passing build on `main` uploads the APK used by the release workflow. The [Gitleaks workflow](https://github.com/i6-xx/stillframe/blob/main/.github/workflows/secret-scan.yml) scans Git history for secrets.
 
-Bump the Android version, push the commit to `main`, and wait for CI to pass. Tag that commit and run **Publish Android release** on `main`. The workflow takes the APK from the tagged commit’s CI run, signs it with the keystore stored in the `STILLFRAME_ANDROID_KEYSTORE` Actions secret, and verifies the certificate, package version, and absence of home directory paths before publishing the APK and its SHA-256 checksum.
+To publish, update `versionCode` and `versionName` in `app/build.gradle`, land the changes on `main`, and wait for CI to pass. Create a matching version tag for that commit and run **Publish Android release**. The workflow signs the tagged commit's CI-built APK using the `STILLFRAME_ANDROID_KEYSTORE` Actions secret. It checks the package, version, signing certificate, and build paths, then publishes the APK and SHA-256 checksum.
 
 ```powershell
-$tag = 'v1.6.2' # Use the version being released.
-git tag -a $tag -m "Stillframe $tag"
-git push origin $tag
+git fetch origin main
+$tag = 'vX.Y.Z' # Replace with the version being released.
+git tag -a $tag origin/main -m "Stillframe $tag"
+git push origin "refs/tags/$tag"
 gh workflow run release-android.yml --ref main -f "tag=$tag"
 ```
 
-## Transport and license
+## License and upstream code
 
-Stillframe uses the [Unframeo](https://github.com/borje/unframeo/tree/149f60b5ac7702f2cbb0761185b0d49a7431bf3f) protocol code from commit `149f60b5ac7702f2cbb0761185b0d49a7431bf3f`. The vendored protocol packages are in `transport/internal`, and the Android binding is in `transport/mobile`. The binding opens one relay session per sender. The vendored code waits for the cancellation watcher to stop before returning a live connection and accepts both reply headers observed on Frameo devices. See the [GPL-3.0-or-later license text](transport/LICENSE) and [upstream notices](transport/NOTICE). This is an unofficial client and compatibility can change if Frameo updates its protocol or relay.
+Stillframe is licensed under [GPL-3.0-only](https://github.com/i6-xx/stillframe/blob/main/LICENSE). The [transport notices](transport/NOTICE), [Go dependency licenses](https://github.com/i6-xx/stillframe/blob/main/transport/DEPENDENCY-LICENSES), and [ZXing notices](app/src/main/assets/third-party/ZXing-NOTICE.txt) describe bundled components. Stillframe Web uses ExifReader 4.57.0 under [MPL-2.0](transport/cmd/stillframe-web/site/vendor/exif-reader.LICENSE).
+
+Stillframe uses the [Unframeo protocol implementation](https://github.com/borje/unframeo/tree/149f60b5ac7702f2cbb0761185b0d49a7431bf3f). The vendored protocol code is in `transport/internal` and the Android binding is in `transport/mobile`. Compatibility can change when Frameo updates its software or relay.
