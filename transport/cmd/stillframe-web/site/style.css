@@ -40,9 +40,14 @@ body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: col
 .app-bar .frame-trigger { min-width: 0; max-width: min(55%, 255px); color: var(--rail-ink); background: #ffffff0c; border-color: #aac7b461; }
 .frame-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frame-trigger .chevron { width: 15px; height: 15px; }
-.app-bar .gallery-trigger { color: var(--rail-ink); }
-.app-bar .frame-trigger:hover:not(:disabled), .app-bar .gallery-trigger:hover:not(:disabled) { color: white; background: #ffffff1d; border-color: #aac7b48a; }
+.app-bar .gallery-trigger, .app-bar .account-trigger { color: var(--rail-ink); }
+.app-bar .frame-trigger:hover:not(:disabled), .app-bar .gallery-trigger:hover:not(:disabled), .app-bar .account-trigger:hover { color: white; background: #ffffff1d; border-color: #aac7b48a; }
 .app-bar :focus-visible { outline-color: #b9e3bf; }
+.account-menu { display: none; inset: 58px max(var(--gutter), calc((100% - 780px) / 2 + var(--gutter))) auto auto; width: min(290px, calc(100% - 2 * var(--gutter))); margin: 0; padding: 12px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px #14241829; }
+.account-menu:popover-open { display: block; }
+.account-identity { padding: 2px 4px 12px; overflow-wrap: anywhere; }
+.account-identity p { margin-bottom: 3px; color: var(--muted); font-size: .85rem; }
+.account-menu .button { width: 100%; justify-content: flex-start; }
 
 .workspace { width: min(100%, 780px); min-width: 0; flex: 1 0 auto; margin: 0 auto; padding: 18px var(--gutter) 24px; }
 .workspace.dragging { background: #e2f0e4; }
@@ -134,7 +139,7 @@ dialog { width: min(calc(100% - 28px), 458px); max-height: calc(100dvh - 28px); 
 dialog::backdrop { background: #10251bbd; }
 .dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 11px; min-height: 43px; }
 .dialog-heading h2 { font: 400 1.85rem/1.12 Georgia, serif; letter-spacing: -.04em; overflow-wrap: anywhere; }
-.dialog-heading + p { margin: 4px 0 16px; color: var(--muted); line-height: 1.5; }
+.dialog-heading + p { margin: 4px 0 16px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .icon-button { display: inline-grid; place-items: center; border-radius: 8px; border: 0; min-width: 44px; min-height: 44px; padding: 0; background: transparent; color: var(--muted); flex: none; }
 .icon-button:hover { color: var(--green); background: var(--soft-green); }
 .dialog-field { display: grid; gap: 5px; margin: 12px 0; font-weight: 650; font-size: .9rem; }

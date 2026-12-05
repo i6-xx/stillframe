@@ -189,6 +189,50 @@ function confirmAction(title, message, label) {
   });
 }
 
+async function accountEmail() {
+  try {
+    const response = await fetch('/cdn-cgi/access/get-identity', {
+      cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return '';
+    const identity = await response.json();
+    return typeof identity?.email === 'string' ? identity.email.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+window.addEventListener('pageshow', async () => {
+  if (location.protocol !== 'https:' || typeof byId('account-menu').hidePopover !== 'function') return;
+  const trigger = byId('account-menu-trigger');
+  trigger.hidden = true;
+  const email = await accountEmail();
+  byId('account-email').textContent = email;
+  trigger.hidden = !email;
+});
+
+byId('sign-out').addEventListener('click', async (event) => {
+  const control = event.currentTarget;
+  control.disabled = true;
+  status('account-status');
+  try {
+    const email = await accountEmail();
+    if (!email) {
+      status('account-status', 'Could not verify your account. Try again.', true);
+      return;
+    }
+    byId('account-email').textContent = email;
+    byId('account-menu').hidePopover();
+    if (await confirmAction('Sign out?', `Sign out ${email} from Cloudflare Access? This also ends your sessions in other apps on the same Access account.`, 'Sign out')) {
+      location.assign('/cdn-cgi/access/logout');
+    } else {
+      byId('account-menu-trigger').focus();
+    }
+  } finally {
+    control.disabled = false;
+  }
+});
+
 async function forgetFrame(frame) {
   if (!await confirmAction('Forget this frame?', `You’ll need a new friend code to pair ${frame} again.`, 'Forget frame')) return;
   try {
