@@ -29,7 +29,7 @@ dependencies {
 def noticesDirectory = layout.buildDirectory.dir('generated/transportNotices')
 def transportNotices = tasks.register('copyTransportNotices', Copy) {
     from(rootProject.file('transport')) {
-        include 'LICENSE', 'NOTICE'
+        include 'LICENSE', 'NOTICE', 'DEPENDENCY-LICENSES'
     }
     into(noticesDirectory)
 }

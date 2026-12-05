@@ -69,7 +69,7 @@ The APK is at `app/build/outputs/apk/debug/app-debug.apk`. You can also open the
 
 ## CI and Android releases
 
-GitHub Actions runs Go tests and builds and lints Android on pushes to `main` and on pull requests. A passing build on `main` uploads the APK used by the release workflow. The [Gitleaks workflow](https://github.com/i6-xx/stillframe/blob/main/.github/workflows/secret-scan.yml) scans Git history for secrets.
+GitHub Actions runs Go tests and builds and lints Android on pushes to `main` and on pull requests. A passing build on `main` uploads the APK used by the release workflow. The [Gitleaks workflow](.github/workflows/secret-scan.yml) scans Git history for secrets.
 
 To publish, update `versionCode` and `versionName` in `app/build.gradle`, land the changes on `main`, and wait for CI to pass. Create a matching version tag for that commit and run **Publish Android release**. The workflow signs the tagged commit's CI-built APK using the `STILLFRAME_ANDROID_KEYSTORE` Actions secret. It checks the package, version, signing certificate, and build paths, then publishes the APK and SHA-256 checksum.
 
@@ -83,6 +83,6 @@ gh workflow run release-android.yml --ref main -f "tag=$tag"
 
 ## License and upstream code
 
-Stillframe is licensed under [GPL-3.0-only](https://github.com/i6-xx/stillframe/blob/main/LICENSE). The [transport notices](transport/NOTICE), [Go dependency licenses](https://github.com/i6-xx/stillframe/blob/main/transport/DEPENDENCY-LICENSES), and [ZXing notices](app/src/main/assets/third-party/ZXing-NOTICE.txt) describe bundled components. Stillframe Web uses ExifReader 4.57.0 under [MPL-2.0](transport/cmd/stillframe-web/site/vendor/exif-reader.LICENSE).
+Stillframe is licensed under [GPL-3.0-only](LICENSE). The [transport notices](transport/NOTICE), [Go dependency licenses](transport/DEPENDENCY-LICENSES), and [ZXing notices](app/src/main/assets/third-party/ZXing-NOTICE.txt) describe bundled components. Stillframe Web uses ExifReader 4.57.0 under [MPL-2.0](transport/cmd/stillframe-web/site/vendor/exif-reader.LICENSE).
 
 Stillframe uses the [Unframeo protocol implementation](https://github.com/borje/unframeo/tree/149f60b5ac7702f2cbb0761185b0d49a7431bf3f). The vendored protocol code is in `transport/internal` and the Android binding is in `transport/mobile`. Compatibility can change when Frameo updates its software or relay.

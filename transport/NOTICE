@@ -41,8 +41,9 @@ a term would contradict section 7 of the GNU General Public License.
 Dependencies
 ------------
 
-google.golang.org/protobuf, golang.org/x/crypto, golang.org/x/net and
-golang.org/x/sys are used under the 3-clause BSD licence.
+The Go standard library, google.golang.org/protobuf, golang.org/x/crypto,
+golang.org/x/mobile, golang.org/x/net and golang.org/x/sys use BSD-style
+licences. See DEPENDENCY-LICENSES for the copyright and licence texts.
 
 
 Trademarks
