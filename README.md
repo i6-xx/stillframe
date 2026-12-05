@@ -67,6 +67,10 @@ git push origin $tag
 gh workflow run release-android.yml --ref main -f "tag=$tag"
 ```
 
-## Transport and license
+## License
+
+The Stillframe software is licensed under the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`). Third-party components retain their own licenses. See the [transport notices](transport/NOTICE), [Go dependency licenses](transport/DEPENDENCY-LICENSES), and [ZXing notices](app/src/main/assets/third-party/ZXing-NOTICE.txt). The source for each Android release is available from its matching Git tag.
+
+## Transport
 
 Stillframe uses the [Unframeo](https://github.com/borje/unframeo/tree/149f60b5ac7702f2cbb0761185b0d49a7431bf3f) protocol code from commit `149f60b5ac7702f2cbb0761185b0d49a7431bf3f`. The vendored protocol packages are in `transport/internal`, and the Android binding is in `transport/mobile`. The binding opens one relay session per sender. The vendored code waits for the cancellation watcher to stop before returning a live connection and accepts both reply headers observed on Frameo devices. See the [GPL-3.0-or-later license text](transport/LICENSE) and [upstream notices](transport/NOTICE). This is an unofficial client and compatibility can change if Frameo updates its protocol or relay.
