@@ -31,6 +31,8 @@ type Photo struct {
 	// Taken is the capture date the frame files the photo under. Zero means
 	// the file's modification time.
 	Taken time.Time
+	// SkipFileTime leaves the capture date unset when Taken is zero.
+	SkipFileTime bool
 	// Fit selects scaling: false crops to fill the screen around the centre
 	// point, true fits the whole photo inside it.
 	Fit bool
@@ -65,12 +67,16 @@ func (c *Client) SendPhoto(ctx context.Context, p Photo) (int64, error) {
 	}
 
 	taken := p.Taken
-	if taken.IsZero() {
+	if taken.IsZero() && !p.SkipFileTime {
 		if st, err := os.Stat(p.Path); err == nil {
 			taken = st.ModTime()
 		} else {
 			taken = time.Now()
 		}
+	}
+	var captureDate int64
+	if !taken.IsZero() {
+		captureDate = taken.UnixMilli()
 	}
 	cx, cy := float32(0.5), float32(0.5)
 	if p.Center != nil {
@@ -91,7 +97,7 @@ func (c *Client) SendPhoto(ctx context.Context, p Photo) (int64, error) {
 		ScaleType:     scale,
 		CenterPointX:  cx,
 		CenterPointY:  cy,
-		CaptureDate:   taken.UnixMilli(),
+		CaptureDate:   captureDate,
 		Caption:       p.Caption,
 	}
 	if err := c.send(ctx, TypeMedia, media); err != nil {

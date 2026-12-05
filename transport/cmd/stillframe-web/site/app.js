@@ -1,11 +1,10 @@
 'use strict';
 
 const byId = (id) => document.getElementById(id);
-const viewNames = { send: 'Send photos', gallery: 'Frame gallery', frames: 'Paired frames' };
 const maxPhotos = 30;
 const pageSize = 20;
 const state = {
-  view: '', frames: [], frame: '', photos: [], selecting: false, sending: false,
+  composing: false, draftPhoto: null, frames: [], frame: '', photos: [], selecting: false, sending: false,
   pairing: false, gallery: null, galleryBusy: false, shown: 0, previews: new Map(),
   galleryRequest: null, openedPhoto: null, photoBusy: false,
 };
@@ -87,25 +86,16 @@ function emptyView(container, symbol, title, copy, action) {
 }
 
 function updateFrames() {
-  for (const id of ['send-frame', 'gallery-frame']) {
-    const select = byId(id);
-    select.replaceChildren(...state.frames.map((name) => new Option(name, name)));
-    if (!state.frames.length) select.add(new Option('No paired frames', ''));
-    select.value = state.frame;
-    select.disabled = !state.frame || state.sending || state.galleryBusy;
-  }
   const paired = Boolean(state.frame);
-  byId('destination-copy').hidden = paired;
-  byId('destination-pair').hidden = paired;
-  byId('destination-select').hidden = !paired;
-  byId('gallery-controls').hidden = !paired;
+  byId('current-frame').textContent = state.frame || 'Pair a frame';
+  byId('choose-frame').setAttribute('aria-label', paired ? `Choose frame. Selected: ${state.frame}` : 'Pair a frame');
+  byId('refresh-gallery').hidden = !paired;
   byId('refresh-gallery').disabled = !paired || state.galleryBusy || state.sending;
 
   const list = byId('frames-list');
   list.classList.toggle('empty-view', !state.frames.length);
   if (!state.frames.length) {
-    emptyView(list, 'frame', 'No paired frames', 'Add a Frameo frame using the friend code shown on the device.',
-      button('Pair a frame', openPair, 'primary', 'plus'));
+    emptyView(list, 'frame', 'No paired frames', 'Add a Frameo frame using the friend code shown on the device.');
     return;
   }
   list.replaceChildren(...state.frames.map((frame) => {
@@ -115,7 +105,7 @@ function updateFrames() {
     const selected = frame === state.frame;
     const choose = selected ? element('span', 'frame-state') : button('Select frame', () => {
       setFrame(frame);
-      list.querySelector('.frame-state')?.focus();
+      byId('frames-dialog').close();
     });
     if (selected) {
       choose.append(icon('check'), 'Selected');
@@ -133,19 +123,22 @@ function updateFrames() {
 }
 
 function setFrame(frame) {
-  if (frame === state.frame) return;
   state.frame = frame;
   saved('stillframe-frame', frame);
   updateFrames();
   updateSendControls();
-  if (state.view === 'gallery') loadGallery();
+  if (!state.composing) loadGallery();
 }
 
 async function refreshFrames(preferred = state.frame) {
   state.frames = await api('frames');
   setFrame(state.frames.includes(preferred) ? preferred : (state.frames[0] || ''));
-  updateFrames();
-  updateSendControls();
+}
+
+function openFramePicker() {
+  if (state.sending) return;
+  if (state.frames.length) byId('frames-dialog').showModal();
+  else openPair();
 }
 
 function openPair() {
@@ -196,6 +189,50 @@ function confirmAction(title, message, label) {
   });
 }
 
+async function accountEmail() {
+  try {
+    const response = await fetch('/cdn-cgi/access/get-identity', {
+      cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return '';
+    const identity = await response.json();
+    return typeof identity?.email === 'string' ? identity.email.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+window.addEventListener('pageshow', async () => {
+  if (location.protocol !== 'https:' || typeof byId('account-menu').hidePopover !== 'function') return;
+  const trigger = byId('account-menu-trigger');
+  trigger.hidden = true;
+  const email = await accountEmail();
+  byId('account-email').textContent = email;
+  trigger.hidden = !email;
+});
+
+byId('sign-out').addEventListener('click', async (event) => {
+  const control = event.currentTarget;
+  control.disabled = true;
+  status('account-status');
+  try {
+    const email = await accountEmail();
+    if (!email) {
+      status('account-status', 'Could not verify your account. Try again.', true);
+      return;
+    }
+    byId('account-email').textContent = email;
+    byId('account-menu').hidePopover();
+    if (await confirmAction('Sign out?', `Sign out ${email} from Cloudflare Access? This also ends your sessions in other apps on the same Access account.`, 'Sign out')) {
+      location.assign('/cdn-cgi/access/logout');
+    } else {
+      byId('account-menu-trigger').focus();
+    }
+  } finally {
+    control.disabled = false;
+  }
+});
+
 async function forgetFrame(frame) {
   if (!await confirmAction('Forget this frame?', `You’ll need a new friend code to pair ${frame} again.`, 'Forget frame')) return;
   try {
@@ -212,45 +249,43 @@ function updateSendControls() {
   const count = state.photos.length;
   const busy = state.sending || state.selecting;
   const quantity = `${count} ${count === 1 ? 'photo' : 'photos'}`;
-  byId('photo-count').textContent = `${count} of ${maxPhotos}`;
-  byId('send-summary').textContent = count ? `${quantity}${state.frame ? ` to ${state.frame}` : ' selected'}` : 'No photos selected';
-  byId('empty-upload').hidden = count !== 0;
-  byId('selected-upload').hidden = count === 0;
-  byId('choose-files').disabled = busy;
+  const homeAction = byId('choose-files');
+  homeAction.hidden = state.composing;
+  homeAction.disabled = busy;
+  homeAction.querySelector('span').textContent = count ? `Review ${quantity}` : 'Add photos';
+  homeAction.querySelector('use').setAttribute('href', count ? '#i-image' : '#i-plus');
+  byId('draft-title').textContent = count ? `${quantity} selected` : 'Send photos';
+  byId('caption-label').textContent = count > 1 ? 'Caption for all photos' : 'Caption';
+  byId('back-to-gallery').hidden = !state.composing;
+  byId('back-to-gallery').disabled = state.sending;
+  byId('choose-frame').disabled = state.sending;
+  byId('remove-photo').disabled = busy || !count;
   byId('add-files').disabled = busy || count >= maxPhotos;
   byId('caption').disabled = state.sending;
   byId('fit').disabled = state.sending;
-  byId('send-frame').disabled = !state.frame || state.sending;
-  byId('send-photos').disabled = busy || !count;
+  status('send-summary', state.composing && count ? (state.frame ? `To ${state.frame}` : 'Choose a frame to send') : '');
   const send = byId('send-photos');
+  send.hidden = !state.composing;
+  send.disabled = busy || !count;
   send.querySelector('span').textContent = state.sending
     ? 'Sending…' : !count ? 'Send photos' : !state.frame ? 'Pair a frame' : count === 1 ? 'Send photo' : `Send ${count} photos`;
   send.querySelector('use').setAttribute('href', count && !state.frame ? '#i-link' : '#i-send');
   document.querySelectorAll('[data-pair]').forEach((control) => { control.disabled = state.sending; });
-  byId('selected-photos').querySelectorAll('.remove-photo').forEach((control) => { control.disabled = busy; });
 }
 
 function renderPhotos() {
-  const grid = byId('selected-photos');
-  grid.replaceChildren(...state.photos.map((entry, index) => {
-    const tile = element('div', 'selected-tile');
-    const preview = thumbnail(`Preview ${entry.file.name}`, () => showPhoto(entry));
-    preview.append(photoImage(entry.url));
-    const remove = element('button', 'icon-button remove-photo');
-    remove.setAttribute('aria-label', `Remove ${entry.file.name}`);
-    remove.type = 'button';
-    remove.append(icon('close'));
-    remove.addEventListener('click', () => {
-      removePhoto(entry);
-      renderPhotos();
-      status('send-status');
-      (grid.children[index] || grid.lastElementChild)?.querySelector('.remove-photo').focus();
-      if (!grid.children.length) byId('choose-files').focus();
+  if (!state.photos.includes(state.draftPhoto)) state.draftPhoto = state.photos[0] || null;
+  const strip = byId('selected-photos');
+  strip.hidden = state.photos.length < 2;
+  strip.replaceChildren(...state.photos.map((entry, index) => {
+    const preview = thumbnail(`Select photo ${index + 1}: ${entry.file.name}`, () => {
+      state.draftPhoto = entry;
+      updateDraftPreview();
     });
-    tile.append(preview, remove);
-    return tile;
+    preview.append(photoImage(entry.url));
+    return preview;
   }));
-  updateFramePreview();
+  updateDraftPreview();
   updateSendControls();
 }
 
@@ -259,14 +294,20 @@ function removePhoto(entry) {
   URL.revokeObjectURL(entry.url);
 }
 
-function updateFramePreview() {
-  const first = state.photos[0];
-  const image = byId('frame-preview-image');
-  const source = first?.url || 'alpine-lake.jpg';
-  if (image.getAttribute('src') !== source) image.src = source;
-  image.alt = first ? `Preview of ${first.file.name}` : 'Alpine lake in an example photo frame';
-  byId('frame-preview-mat').classList.toggle('fit-preview', Boolean(first) && byId('fit').checked);
-  byId('frame-preview-label').textContent = first ? 'First photo in a sample frame' : 'Example frame preview';
+function updateDraftPreview() {
+  const image = byId('draft-image');
+  const preview = byId('draft-preview');
+  const selected = state.draftPhoto;
+  if (!selected) {
+    image.removeAttribute('src');
+    return;
+  }
+  if (image.getAttribute('src') !== selected.url) image.src = selected.url;
+  preview.setAttribute('aria-label', `Open preview of ${selected.file.name}`);
+  preview.classList.toggle('crop', !byId('fit').checked);
+  Array.from(byId('selected-photos').children).forEach((tile, index) => {
+    tile.setAttribute('aria-pressed', String(state.photos[index] === selected));
+  });
 }
 
 function updateCaptionCount() {
@@ -302,6 +343,7 @@ async function addFiles(files) {
   }
   state.selecting = false;
   renderPhotos();
+  if (state.photos.length) setComposing(true);
   const notes = [];
   if (skipped) notes.push(`${skipped === 1 ? 'One file' : `${skipped} files`} could not be opened as ${skipped === 1 ? 'a photo' : 'photos'}.`);
   if (limited) notes.push(`You can send up to ${maxPhotos} photos at a time.`);
@@ -329,6 +371,29 @@ async function prepareJPEG(entry) {
   });
 }
 
+async function readCaptureDate(file) {
+  try {
+    const { exif } = await globalThis.ExifReader.load(file, {
+      expanded: true,
+      includeTags: { exif: ['DateTimeOriginal', 'OffsetTimeOriginal'] },
+    });
+    const original = exif?.DateTimeOriginal?.value?.[0];
+    const parts = /^([0-9]{4}):([0-9]{2}):([0-9]{2}) ([0-9]{2}:[0-9]{2}:[0-9]{2})$/.exec(original?.trim());
+    if (!parts) return 0;
+    const [, year, month, day, time] = parts;
+    const iso = `${year}-${month}-${day}T${time}`;
+    const utc = Date.parse(`${iso}Z`);
+    if (!Number.isFinite(utc) || new Date(utc).toISOString().slice(0, 19) !== iso) return 0;
+
+    const offset = exif.OffsetTimeOriginal?.value?.[0]?.trim() || '';
+    const zone = /^[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00)$/.test(offset) ? offset : '';
+    const timestamp = Date.parse(`${iso}${zone}`);
+    return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0;
+  } catch {
+    return 0;
+  }
+}
+
 async function sendPhotos() {
   if (state.sending || !state.photos.length) return;
   if (!state.frame) {
@@ -346,11 +411,13 @@ async function sendPhotos() {
   try {
     for (const entry of batch) {
       status('send-status', `Sending photo ${sent + 1} of ${batch.length} to ${frame}…`);
+      const captureDate = await readCaptureDate(entry.file);
       const jpeg = await prepareJPEG(entry);
       const body = new FormData();
       body.append('frame', frame);
       body.append('caption', caption);
       body.append('fit', fit);
+      if (captureDate) body.append('photoDate', String(captureDate));
       body.append('photo', jpeg, 'photo.jpg');
       await api('send', { method: 'POST', body });
       sent++;
@@ -367,7 +434,7 @@ async function sendPhotos() {
     state.sending = false;
     updateSendControls();
     updateFrames();
-    if (state.view === 'gallery') loadGallery();
+    if (!state.photos.length) setComposing(false);
   }
 }
 
@@ -398,6 +465,7 @@ function clearGallery() {
   }
   state.previews.clear();
   previewObserver.disconnect();
+  byId('gallery-sorting').hidden = true;
   byId('gallery-photos').replaceChildren();
   state.gallery = null;
   state.shown = 0;
@@ -453,13 +521,13 @@ function renderGallery() {
     message.append(button('Request management access', () => requestAccess(true), 'secondary'));
   }
   if (!gallery.photos.length) {
-    emptyView(area, 'image', 'No photos on this frame', 'Send photos to this frame to see them here.',
-      button('Send photos', () => { location.hash = '#send'; }, 'primary', 'send'));
+    emptyView(area, 'image', 'No photos on this frame', 'Use Add photos to send the first batch.');
     return;
   }
   area.hidden = true;
+  byId('gallery-sorting').hidden = false;
   byId('gallery-photos').hidden = false;
-  addGalleryPage();
+  sortGallery();
 }
 
 async function requestAccess(manage) {
@@ -482,8 +550,43 @@ async function requestAccess(manage) {
   }
 }
 
+const gallerySort = byId('gallery-sort');
+gallerySort.value = saved('stillframe-gallery-sort') === 'uploadDate' ? 'uploadDate' : 'photoDate';
+const galleryOrder = byId('gallery-order');
+galleryOrder.value = saved('stillframe-gallery-order') === 'oldest' ? 'oldest' : 'newest';
+
+function photoDateNotice(photo) {
+  if (!(photo.photoDate > 0)) return 'No date taken';
+  // Older uploads and some frames use transfer time as a capture date.
+  if (photo.uploadDate > 0 && Math.abs(photo.photoDate - photo.uploadDate) <= 60_000) return 'Date taken unverified';
+  return '';
+}
+
+function galleryTimestamp(photo) {
+  if (gallerySort.value === 'photoDate') return photoDateNotice(photo) ? 0 : photo.photoDate;
+  return Math.max(0, photo.uploadDate || 0);
+}
+
 function photoLabel(photo) {
-  return photo.date > 0 ? `Photo from ${new Date(photo.date).toLocaleDateString()}` : 'Frame photo';
+  const uploaded = gallerySort.value === 'uploadDate';
+  const timestamp = galleryTimestamp(photo);
+  if (!timestamp) return uploaded ? 'Upload date unavailable' : photoDateNotice(photo);
+  return `${uploaded ? 'Uploaded' : 'Taken'} ${new Date(timestamp).toLocaleDateString()}`;
+}
+
+function sortGallery() {
+  if (!state.gallery?.photos.length) return;
+  const direction = galleryOrder.value === 'oldest' ? 1 : -1;
+  state.gallery.photos.sort((a, b) => {
+    const first = galleryTimestamp(a);
+    const second = galleryTimestamp(b);
+    const missingLast = Number(!first) - Number(!second);
+    return missingLast || direction * (first - second || a.date - b.date);
+  });
+  previewObserver.disconnect();
+  byId('gallery-photos').replaceChildren();
+  state.shown = 0;
+  addGalleryPage();
 }
 
 function previewURL(id) {
@@ -521,14 +624,25 @@ function addGalleryPage() {
   const next = photos.slice(state.shown, state.shown + pageSize);
   for (const photo of next) {
     const label = photoLabel(photo);
-    const node = thumbnail(photo.visible ? label : `${label}, hidden on frame`, () => showPhoto(photo));
+    const dateNotice = photoDateNotice(photo);
+    const dateInBadge = dateNotice && gallerySort.value === 'photoDate';
+    const description = [label];
+    if (dateNotice && !dateInBadge) description.push(dateNotice);
+    if (!photo.visible) description.push('Hidden on frame');
+    const node = thumbnail(description.join(', '), () => showPhoto(photo));
     node.dataset.photo = photo.id;
     const tile = element('div', 'gallery-tile');
     const meta = element('div', 'gallery-meta');
     meta.setAttribute('aria-hidden', 'true');
-    meta.append(element('span', '', photo.date > 0 ? new Date(photo.date).toLocaleDateString() : 'Frame photo'));
+    if (!dateInBadge) meta.append(element('span', '', label));
     if (!photo.visible) meta.append(element('span', '', 'Hidden on frame'));
-    tile.append(node, meta);
+    tile.append(node);
+    if (meta.children.length) tile.append(meta);
+    if (dateNotice) {
+      const badge = element('span', 'photo-date-badge', dateNotice);
+      badge.setAttribute('aria-hidden', 'true');
+      tile.append(badge);
+    }
     area.append(tile);
     previewObserver.observe(node);
   }
@@ -540,7 +654,13 @@ async function showPhoto(photo) {
   const dialog = byId('photo-dialog');
   const image = byId('photo-preview');
   state.openedPhoto = photo;
-  byId('photo-title').textContent = photo.id ? photoLabel(photo) : 'Photo preview';
+  const dateNotice = photo.id ? photoDateNotice(photo) : '';
+  byId('photo-title').textContent = photo.id && galleryTimestamp(photo) ? photoLabel(photo) : 'Photo preview';
+  const badge = byId('photo-date-notice');
+  badge.textContent = dateNotice;
+  badge.hidden = !dateNotice;
+  if (dateNotice) dialog.setAttribute('aria-describedby', 'photo-date-notice');
+  else dialog.removeAttribute('aria-describedby');
   byId('photo-actions').hidden = !photo.id;
   byId('display-photo').hidden = !photo.visible || !state.gallery?.canManage;
   byId('delete-photo').hidden = !state.gallery?.canManage;
@@ -590,7 +710,7 @@ async function photoAction(action) {
       status('photo-status', 'Deleting photo…');
       await api(`gallery/photo?${query}`, { method: 'DELETE' });
       byId('photo-dialog').close();
-      if (state.view === 'gallery' && state.frame === frame) await loadGallery();
+      if (!state.composing && state.frame === frame) await loadGallery();
     }
   } catch (error) {
     status('photo-status', error.message, true);
@@ -600,21 +720,15 @@ async function photoAction(action) {
   }
 }
 
-function navigate() {
-  const requested = location.hash.slice(1);
-  const view = Object.hasOwn(viewNames, requested) ? requested : 'send';
-  if (view === state.view) return;
-  const changingView = state.view !== '';
-  if (state.view === 'gallery') clearGallery();
-  state.view = view;
-  for (const key of Object.keys(viewNames)) byId(key).hidden = key !== view;
-  document.querySelectorAll('[data-view]').forEach((link) => {
-    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  });
-  document.title = `${viewNames[view]} · Stillframe`;
-  if (view === 'gallery') loadGallery();
-  if (changingView) byId(`${view}-title`).focus({ preventScroll: true });
+function setComposing(composing) {
+  if (state.composing === composing) return;
+  state.composing = composing;
+  byId('draft').hidden = !composing;
+  byId('gallery').hidden = composing;
+  if (composing) clearGallery();
+  else loadGallery();
+  updateSendControls();
+  byId(composing ? 'draft-title' : 'gallery-title').focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
@@ -623,19 +737,31 @@ document.querySelector('.skip-link').addEventListener('click', (event) => {
   byId('workspace').focus();
 });
 byId('caption').addEventListener('input', updateCaptionCount);
-byId('fit').addEventListener('change', updateFramePreview);
-for (const id of ['send-frame', 'gallery-frame']) {
-  byId(id).addEventListener('change', (event) => setFrame(event.currentTarget.value));
-}
-for (const id of ['choose-files', 'add-files']) {
-  byId(id).addEventListener('click', () => byId('files').click());
-}
+byId('fit').addEventListener('change', updateDraftPreview);
+byId('choose-frame').addEventListener('click', openFramePicker);
+byId('back-to-gallery').addEventListener('click', () => setComposing(false));
+byId('choose-files').addEventListener('click', () => {
+  if (state.photos.length) setComposing(true);
+  else byId('files').click();
+});
+byId('add-files').addEventListener('click', () => byId('files').click());
+byId('draft-preview').addEventListener('click', () => { if (state.draftPhoto) showPhoto(state.draftPhoto); });
+byId('remove-photo').addEventListener('click', () => {
+  const selected = state.draftPhoto;
+  if (!selected) return;
+  const nextIndex = state.photos.indexOf(selected);
+  removePhoto(selected);
+  state.draftPhoto = state.photos[nextIndex] || state.photos.at(-1) || null;
+  renderPhotos();
+  status('send-status');
+  if (!state.photos.length) setComposing(false);
+});
 byId('files').addEventListener('change', (event) => {
   const input = event.currentTarget;
   addFiles([...input.files]);
   input.value = '';
 });
-const dropZone = byId('drop-zone');
+const dropZone = byId('workspace');
 dropZone.addEventListener('dragover', (event) => {
   if (!event.dataTransfer.types.includes('Files')) return;
   event.preventDefault();
@@ -652,6 +778,14 @@ dropZone.addEventListener('drop', (event) => {
 });
 byId('send-photos').addEventListener('click', sendPhotos);
 byId('refresh-gallery').addEventListener('click', loadGallery);
+gallerySort.addEventListener('change', () => {
+  saved('stillframe-gallery-sort', gallerySort.value);
+  sortGallery();
+});
+galleryOrder.addEventListener('change', () => {
+  saved('stillframe-gallery-order', galleryOrder.value);
+  sortGallery();
+});
 byId('load-more').addEventListener('click', addGalleryPage);
 byId('download-photo').addEventListener('click', () => photoAction('download'));
 byId('display-photo').addEventListener('click', () => photoAction('display'));
@@ -666,6 +800,8 @@ document.querySelectorAll('[data-pair]').forEach((control) => control.addEventLi
 document.querySelectorAll('[data-close]').forEach((control) => {
   control.addEventListener('click', () => control.closest('dialog').close());
 });
-window.addEventListener('hashchange', navigate);
-navigate();
-refreshFrames(saved('stillframe-frame')).catch((error) => status('send-status', error.message, true));
+refreshFrames(saved('stillframe-frame')).then(() => {
+  if (location.hash === '#frames') openFramePicker();
+}).catch((error) => {
+  emptyView(byId('gallery-empty'), 'image', 'Could not load frames', error.message, button('Try again', () => location.reload()));
+});

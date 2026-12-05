@@ -16,9 +16,11 @@ import (
 )
 
 type galleryPhoto struct {
-	ID      int64 `json:"id"`
-	Date    int64 `json:"date"`
-	Visible bool  `json:"visible"`
+	ID         int64 `json:"id"`
+	Date       int64 `json:"date"`
+	PhotoDate  int64 `json:"photoDate"`
+	UploadDate int64 `json:"uploadDate"`
+	Visible    bool  `json:"visible"`
 }
 
 type galleryListing struct {
@@ -57,11 +59,14 @@ func (c *Connection) ListPhotos() (string, error) {
 			}
 			visible := item.GetIsVisible()
 			c.photoIDs[id] = visible
-			date := item.GetCaptureDate()
+			photoDate, uploadDate := item.GetCaptureDate(), item.GetReceiveDate()
+			date := photoDate
 			if date <= 0 {
-				date = item.GetReceiveDate()
+				date = uploadDate
 			}
-			listing.Photos = append(listing.Photos, galleryPhoto{ID: id, Date: date, Visible: visible})
+			listing.Photos = append(listing.Photos, galleryPhoto{
+				ID: id, Date: date, PhotoDate: photoDate, UploadDate: uploadDate, Visible: visible,
+			})
 		}
 		sort.SliceStable(listing.Photos, func(i, j int) bool { return listing.Photos[i].Date > listing.Photos[j].Date })
 		c.managePhotos = listing.CanManage

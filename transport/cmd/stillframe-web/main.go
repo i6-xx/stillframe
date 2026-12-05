@@ -49,9 +49,11 @@ type server struct {
 }
 
 type photo struct {
-	ID      int64 `json:"id,string"`
-	Date    int64 `json:"date"`
-	Visible bool  `json:"visible"`
+	ID         int64 `json:"id,string"`
+	Date       int64 `json:"date"`
+	PhotoDate  int64 `json:"photoDate"`
+	UploadDate int64 `json:"uploadDate"`
+	Visible    bool  `json:"visible"`
 }
 
 func main() {
@@ -306,7 +308,7 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		_, duplicate := fields[name]
-		if duplicate || (name != "frame" && name != "caption" && name != "fit") {
+		if duplicate || (name != "frame" && name != "caption" && name != "fit" && name != "photoDate") {
 			problem(w, http.StatusBadRequest, "Unexpected photo upload field.")
 			return
 		}
@@ -321,6 +323,14 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Choose a JPEG up to 2560 pixels and a caption up to 200 characters.")
 		return
 	}
+	var captureDate int64
+	if value, present := fields["photoDate"]; present {
+		captureDate, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || captureDate < 0 || captureDate > 253402300799999 {
+			problem(w, http.StatusBadRequest, "The photo has an invalid capture date.")
+			return
+		}
+	}
 	if !s.acquire(r) {
 		return
 	}
@@ -329,7 +339,7 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 		s.result(w, err)
 		return
 	}
-	if err := s.conn.Send(path, fields["caption"], fields["fit"] == "true"); err != nil {
+	if err := s.conn.SendWithCaptureDate(path, fields["caption"], fields["fit"] == "true", captureDate); err != nil {
 		s.closeRelay()
 		problem(w, http.StatusBadGateway, err.Error())
 		return
@@ -367,8 +377,8 @@ func (s *server) gallery(w http.ResponseWriter, r *http.Request) {
 	var raw struct {
 		CanView, CanManage bool
 		Photos             []struct {
-			ID, Date int64
-			Visible  bool
+			ID, Date, PhotoDate, UploadDate int64
+			Visible                         bool
 		}
 	}
 	if err := json.Unmarshal([]byte(data), &raw); err != nil {
@@ -377,7 +387,9 @@ func (s *server) gallery(w http.ResponseWriter, r *http.Request) {
 	}
 	photos := make([]photo, 0, len(raw.Photos))
 	for _, p := range raw.Photos {
-		photos = append(photos, photo{ID: p.ID, Date: p.Date, Visible: p.Visible})
+		photos = append(photos, photo{
+			ID: p.ID, Date: p.Date, PhotoDate: p.PhotoDate, UploadDate: p.UploadDate, Visible: p.Visible,
+		})
 	}
 	respond(w, struct {
 		CanView   bool    `json:"canView"`
